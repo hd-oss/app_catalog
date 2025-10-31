@@ -1,8 +1,9 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:cached_network_image/cached_network_image.dart';
-import '../providers/providers.dart';
+
 import '../providers/cart_provider.dart';
+import '../providers/providers.dart';
 import '../widgets/add_to_cart_modal.dart';
 
 class ProductDetailScreen extends ConsumerWidget {

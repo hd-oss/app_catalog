@@ -18,6 +18,7 @@ class ProductListScreen extends ConsumerStatefulWidget {
 class _ProductListScreenState extends ConsumerState<ProductListScreen> {
   late ScrollController _scrollController;
   String _previousSearchQuery = '';
+  bool _isLoadingMore = false;
 
   @override
   void initState() {
@@ -32,36 +33,50 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
   }
 
   void _onScroll() {
+    if (_isLoadingMore) return;
+
+    final hasMore = ref.read(hasMoreProvider);
+    if (!hasMore) return;
+
     if (_scrollController.position.pixels >=
-        _scrollController.position.maxScrollExtent * 0.2) {
+        _scrollController.position.maxScrollExtent * 0.8) {
       _loadMore();
     }
   }
 
-  void _loadMore() {
-    final currentLoaded = ref.read(loadedCountProvider);
-    ref.read(loadedCountProvider.notifier).state = currentLoaded + 10;
+  void _loadMore() async {
+    if (_isLoadingMore) return;
 
-    if (!ref.read(loadedProductsProvider).isLoading) {
-      ref.read(loadedProductsProvider).whenData((data) {
-        if (data.length == currentLoaded) {
-          ref.read(hasMoreProvider.notifier).state = false;
-        }
-      });
-    }
+    setState(() {
+      _isLoadingMore = true;
+    });
+
+    final currentLoaded = ref.read(loadedCountProvider);
+    final newCount = currentLoaded + 10;
+
+    // Update count will trigger productsProvider to fetch with new limit
+    ref.read(loadedCountProvider.notifier).state = newCount;
+
+    // Wait for data to load
+    await Future.delayed(const Duration(milliseconds: 500));
+
+    setState(() {
+      _isLoadingMore = false;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final filteredProducts = ref.watch(filteredProductsProvider);
+    final products = ref.watch(filteredProductsProvider);
     final searchQuery = ref.watch(searchQueryProvider);
     final cartItems = ref.watch(cartProvider);
-    final hashMore = ref.watch(hasMoreProvider);
+    final hasMore = ref.watch(hasMoreProvider);
 
     if (_previousSearchQuery != searchQuery) {
       _previousSearchQuery = searchQuery;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         ref.read(loadedCountProvider.notifier).state = 10;
+        ref.read(hasMoreProvider.notifier).state = true;
         if (_scrollController.hasClients) {
           _scrollController.jumpTo(0);
         }
@@ -77,10 +92,8 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
       body: Column(
         children: [
           _buildSearchBar(),
-          Expanded(child: _buildProductGrid(filteredProducts, cartItems)),
-          if (hashMore &&
-              filteredProducts.isLoading &&
-              filteredProducts.value != null)
+          Expanded(child: _buildProductGrid(products, cartItems)),
+          if (hasMore && _isLoadingMore)
             const Padding(
               padding: EdgeInsets.all(8.0),
               child: Center(child: CircularProgressIndicator()),
@@ -131,18 +144,16 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
     return Padding(
       padding: const EdgeInsets.all(16.0),
       child: TextField(
-        onChanged: (value) {
-          ref.read(searchQueryProvider.notifier).state = value;
-        },
+        onChanged: (value) =>
+            ref.read(searchQueryProvider.notifier).state = value,
         decoration: InputDecoration(
           hintText: 'Search products...',
           prefixIcon: const Icon(Icons.search),
           suffixIcon: searchQuery.isNotEmpty
               ? IconButton(
                   icon: const Icon(Icons.clear),
-                  onPressed: () {
-                    ref.read(searchQueryProvider.notifier).state = '';
-                  },
+                  onPressed: () =>
+                      ref.read(searchQueryProvider.notifier).state = '',
                 )
               : null,
           border: OutlineInputBorder(
@@ -178,8 +189,8 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
     return RefreshIndicator(
       onRefresh: () async {
         ref.read(loadedCountProvider.notifier).state = 10;
-        await ref.read(loadedProductsProvider.future);
-        return Future.value();
+        ref.read(hasMoreProvider.notifier).state = true;
+        await ref.refresh(loadedProductsProvider.future);
       },
       child: GridView.builder(
         key: const PageStorageKey('products_grid'),
@@ -193,9 +204,6 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
         ),
         itemCount: products.length,
         itemBuilder: (context, index) {
-          if (index == products.length) {
-            return const Center(child: CircularProgressIndicator());
-          }
           return ProductCard(
             product: products[index],
             onTap: () {

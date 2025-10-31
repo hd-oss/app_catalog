@@ -22,33 +22,32 @@ final loadedCountProvider = StateProvider<int>((ref) => 10);
 final productDataProvider = StateProvider<List<ProductEntity>>((ref) => []);
 final hasMoreProvider = StateProvider<bool>((ref) => true);
 
-// Products Provider - Fetch all products once
+// Products Provider - Fetch products based on loadedCountProvider
 final productsProvider = FutureProvider<List<ProductEntity>>((ref) async {
-  if (!ref.read(hasMoreProvider.notifier).state) return ref.read(productDataProvider);
-  return ref
-      .watch(productRepositoryProvider)
-      .getProducts(limit: ref.watch(loadedCountProvider));
+  final limit = ref.watch(loadedCountProvider);
+  final hasMore = ref.watch(hasMoreProvider);
+
+  if (!hasMore) return ref.watch(productDataProvider);
+
+  return ref.watch(productRepositoryProvider).getProducts(limit: limit);
 });
 
-// Loaded Products Provider - Returns incrementally loaded products
+// Loaded Products Provider - Returns loaded products (ini yang ditampilkan di UI)
 final loadedProductsProvider = FutureProvider<List<ProductEntity>>((ref) async {
-  final currentData = ref.watch(productDataProvider);
   final products = await ref.watch(productsProvider.future);
 
-  final existingIds = currentData.map((p) => p.id).toSet();
-  final newProducts = products.where((p) => !existingIds.contains(p.id)).toList();
-
-    
-
-  // Add new products only if there are no existing products with the same ID
-  if (newProducts.isNotEmpty) {
-    currentData.addAll(newProducts);
+  // Update hasMore status
+  final currentLimit = ref.read(loadedCountProvider);
+  if (products.length < currentLimit) {
+    ref.read(hasMoreProvider.notifier).state = false;
   }
 
-  return currentData;
+  ref.watch(productDataProvider.notifier).state = products;
+
+  return products;
 });
 
-// Filtered Products Provider based on search (with infinite scroll)
+// Filtered Products Provider based on search
 final filteredProductsProvider =
     FutureProvider<List<ProductEntity>>((ref) async {
   final products = await ref.watch(loadedProductsProvider.future);

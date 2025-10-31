@@ -1,5 +1,5 @@
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart';
+import 'package:talker_dio_logger/talker_dio_logger.dart';
 
 import '../../core/constants/app_constants.dart';
 
@@ -20,7 +20,9 @@ class DioClient {
 
     // Add interceptors
     _dio.interceptors.addAll([
-      LoggingInterceptor(),
+      TalkerDioLogger(
+        settings: const TalkerDioLoggerSettings(printRequestHeaders: true),
+      ),
       ErrorHandlingInterceptor(),
     ]);
   }
@@ -89,51 +91,6 @@ class DioClient {
     } catch (e) {
       rethrow;
     }
-  }
-}
-
-/// Logging Interceptor - Logs all HTTP requests and responses
-class LoggingInterceptor extends Interceptor {
-  @override
-  void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
-    debugLog('>>> REQUEST >>>');
-    debugLog('URL: ${options.method} ${options.baseUrl}${options.path}');
-    debugLog('Headers: ${options.headers}');
-    if (options.queryParameters.isNotEmpty) {
-      debugLog('Query Parameters: ${options.queryParameters}');
-    }
-    if (options.data != null) {
-      debugLog('Data: ${options.data}');
-    }
-    debugLog('---');
-    return handler.next(options);
-  }
-
-  @override
-  void onResponse(Response response, ResponseInterceptorHandler handler) {
-    debugLog('<<< RESPONSE <<<');
-    debugLog('Status Code: ${response.statusCode}');
-    debugLog('Response: ${response.data}');
-    debugLog('---');
-    return handler.next(response);
-  }
-
-  @override
-  void onError(DioException err, ErrorInterceptorHandler handler) {
-    debugLog('!!! ERROR !!!');
-    debugLog('Type: ${err.type}');
-    debugLog('Message: ${err.message}');
-    debugLog('Status Code: ${err.response?.statusCode}');
-    debugLog('---');
-    return handler.next(err);
-  }
-
-  void debugLog(String message) {
-    // Only log in debug mode
-    assert(() {
-      debugPrint(message);
-      return true;
-    }());
   }
 }
 
